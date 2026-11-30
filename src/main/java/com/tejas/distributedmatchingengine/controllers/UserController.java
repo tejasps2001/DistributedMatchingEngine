@@ -30,7 +30,7 @@ public class UserController {
                 .body(wallet);
     }
 
-    @PostMapping("/createUser")
+    @PostMapping("/createuser")
     // Create a new user with the specified balance and return the userid of
     // the created account
     public ResponseEntity<String> createNewUser(@RequestParam double balance) {
@@ -42,7 +42,7 @@ public class UserController {
                 .body(userRepository.addUser(BigDecimal.valueOf(balance)));
     }
 
-    @PostMapping("/createUserWithShares")
+    @PostMapping("/createuserwithshares")
     // Create a new user with the specified balance and shares and return
     // the userid of the created account
     public ResponseEntity<String> createNewUserWithShares(@RequestParam double balance,

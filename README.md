@@ -164,9 +164,9 @@ must be created.**
 
 ### 1. User & Wallet Management
 
-* `POST /createUser?balance=10000` Initializes a new user with the specified
+* `POST /createuser?balance=10000` Initializes a new user with the specified
   balance and returns the unique `userid`.
-* `POST /createUserWithShares?balance=10000.00&shares=500`
+* `POST /createuserwithshares?balance=10000.00&shares=500`
   Initializes a new user with the specified balance and shares and returns
   the unique `userid`.
 * `GET /wallet?userid={userid}`
