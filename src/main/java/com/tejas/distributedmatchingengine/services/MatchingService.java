@@ -127,54 +127,74 @@ public class MatchingService {
                 priceLevels.remove();
                 continue;
             }
+            matchAtPriceLevel(newOrder, orderQueue, matches);
+        }
+        return matches;
+    }
 
-            while (!orderQueue.isEmpty()) {
-                Order order = orderQueue.peek();
-                if (order.getStatus() == Status.CANCELLED) {
-                    settlementService.settleCancellation(order);
-                    orderQueue.poll();
-                    continue;
-                }
+    private void matchAtPriceLevel(Order incomingOrder,
+                                   Queue<Order> orderQueue,
+                                   List<Transaction> matches) {
+        while (!orderQueue.isEmpty()) {
+            Order order = orderQueue.peek();
+            if (order.getStatus() == Status.CANCELLED) {
+                settlementService.settleCancellation(order);
+                orderQueue.poll();
+                continue;
+            }
+            if (!selfTradePrevention(incomingOrder, order)) {
                 String msg = String.format("\n%s is suitable for the" +
                                 " incoming %s.", order.toCompactString(),
-                        newOrder.toCompactString());
+                        incomingOrder.toCompactString());
                 logger.log(Level.INFO, msg);
-                var qtyFulfilled = Math.min(newOrder.getRemainingQuantity(),
+                var qtyFulfilled = Math.min(incomingOrder.getRemainingQuantity(),
                         order.getRemainingQuantity());
-                var qtyLeft = newOrder.getRemainingQuantity() -
+                var qtyLeft = incomingOrder.getRemainingQuantity() -
                         order.getRemainingQuantity();
                 if (qtyLeft == 0) {
-                    newOrder.setRemainingQuantity(0);
-                    newOrder.setStatus(Status.FILLED);
+                    incomingOrder.setRemainingQuantity(0);
+                    incomingOrder.setStatus(Status.FILLED);
                     order.setRemainingQuantity(0);
                     order.setStatus(Status.FILLED);
                     Transaction newTransaction = recordAndSettle(order,
-                            newOrder, qtyFulfilled);
+                            incomingOrder, qtyFulfilled);
                     matches.add(newTransaction);
                     orderQueue.poll();
-                    return matches;
+                    return;
                 } else if (qtyLeft > 0) {
-                    newOrder.setRemainingQuantity(qtyLeft);
-                    newOrder.setStatus(Status.PARTIALLY_FILLED);
+                    incomingOrder.setRemainingQuantity(qtyLeft);
+                    incomingOrder.setStatus(Status.PARTIALLY_FILLED);
                     order.setRemainingQuantity(0);
                     order.setStatus(Status.FILLED);
                     Transaction newTransaction = recordAndSettle(order,
-                            newOrder, qtyFulfilled);
+                            incomingOrder, qtyFulfilled);
                     matches.add(newTransaction);
                     orderQueue.poll();
                 } else {
-                    newOrder.setRemainingQuantity(0);
-                    newOrder.setStatus(Status.FILLED);
+                    incomingOrder.setRemainingQuantity(0);
+                    incomingOrder.setStatus(Status.FILLED);
                     order.setRemainingQuantity(-1 * qtyLeft);
                     order.setStatus(Status.PARTIALLY_FILLED);
                     Transaction newTransaction = recordAndSettle(order,
-                            newOrder, qtyFulfilled);
+                            incomingOrder, qtyFulfilled);
                     matches.add(newTransaction);
-                    return matches;
+                    return;
                 }
             }
         }
-        return matches;
+    }
+
+    // Preventing new orders from matching with unfilled orders by the same
+    // user is already prevented at the controller level.
+    // But we don't need to prevent matching partially filled resting orders.
+    // We just need to ensure the partially filled orders from the same
+    // user don't match with his/her own new orders of the opposite type.
+    //
+    // Can't combine the two cases (NEW and PARTIALLY_FILLED) in one place
+    // in the code because of the different action (cancellation vs skip)
+    private boolean selfTradePrevention(Order incomingOrder, Order restingOrder) {
+        return Objects.equals(incomingOrder.getUserId(), restingOrder.getUserId())
+                && restingOrder.getStatus() == Status.PARTIALLY_FILLED;
     }
 
     private Transaction recordAndSettle(Order restingOrder,
@@ -197,7 +217,7 @@ public class MatchingService {
     private boolean hasNoMatchableOrders(Order incomingOrder,
                                          BigDecimal price) {
         var priceBound = price.compareTo(incomingOrder.getPrice());
-        return switch(incomingOrder.getType()) {
+        return switch (incomingOrder.getType()) {
             case BUY -> priceBound > 0;
             case SELL -> priceBound < 0;
         };
