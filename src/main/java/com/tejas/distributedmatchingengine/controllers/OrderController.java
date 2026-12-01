@@ -39,7 +39,7 @@ public class OrderController {
         UserWallet wallet = userRepository.findUserByID(req.userid())
                 .orElseThrow(() -> new UserNotFoundException("No user with" +
                         " userid:" + req.userid()));
-        if (washTradingAttempt(wallet, Type.BUY)) {
+        if (selfTradeAvoidance(wallet, Type.BUY)) {
             return ResponseEntity
                     .status(HttpStatus.CONFLICT)
                     .body("Order cancelled due to self-trade prevention.");
@@ -65,7 +65,7 @@ public class OrderController {
         UserWallet wallet = userRepository.findUserByID(req.userid())
                 .orElseThrow(() -> new UserNotFoundException("No user with" +
                         " userid:" + req.userid()));
-        if (washTradingAttempt(wallet, Type.SELL)) {
+        if (selfTradeAvoidance(wallet, Type.SELL)) {
             return ResponseEntity
                     .status(HttpStatus.CONFLICT)
                     .body("Order cancelled due to self-trade prevention.");
@@ -137,14 +137,20 @@ public class OrderController {
         };
     }
 
-    private boolean washTradingAttempt(UserWallet wallet,
+    // Prevent self-trade by checking for new opposite type orders.
+    //
+    // Orders of the opposite type which are partially filled are allowed,
+    // but they are not allowed to be matched with the same user.
+    // This is done at matching time.
+    private boolean selfTradeAvoidance(UserWallet wallet,
                                        Type oppositeType) {
         // Acquire lock on the order list so that we can access it
         // in a thread-safe manner. This prevents CME.
         var orderList = wallet.getOrderList();
         synchronized (orderList) {
             return orderList.stream()
-                    .anyMatch(o -> o.getType() == oppositeType);
+                    .anyMatch(o -> o.getType() == oppositeType
+                            && o.getStatus() == Status.NEW);
         }
     }
 }
