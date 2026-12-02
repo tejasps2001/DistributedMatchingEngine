@@ -88,13 +88,13 @@ public class OrderController {
     }
 
     @DeleteMapping("/cancel")
-    public ResponseEntity<String> cancelOrder(@RequestParam long orderID) {
+    public ResponseEntity<String> cancelOrder(@RequestParam long orderid) {
         logger.info("Received request for cancellation.");
-        var cancelledOrderStatus = matchingService.cancelOrder(orderID);
+        var cancelledOrderStatus = matchingService.cancelOrder(orderid);
         if (cancelledOrderStatus == null) {
             return ResponseEntity
                     .status(HttpStatus.NOT_FOUND)
-                    .body(String.format("Order with %d not found.", orderID));
+                    .body(String.format("Order with %d not found.", orderid));
         }
         return switch (cancelledOrderStatus) {
             case Status.CANCELLED -> ResponseEntity
