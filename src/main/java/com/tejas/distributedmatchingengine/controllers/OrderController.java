@@ -24,7 +24,7 @@ public class OrderController {
 
     private static final Logger logger = Logger.getLogger(
             OrderController.class.getName());
-    
+
     private static final String ORDER_ID = "orderID";
 
     public OrderController(MatchingService matchingService,
@@ -36,6 +36,7 @@ public class OrderController {
     @PostMapping("/sell")
     public ResponseEntity<String> placeSell(@Valid @RequestBody PlaceOrderRequest req) {
         logger.info("Received SELL order.");
+        Order newSellOrder;
         UserWallet wallet = userRepository.findUserByID(req.userid())
                 .orElseThrow(() -> new UserNotFoundException("No user with" +
                         " userid:" + req.userid()));
@@ -44,15 +45,14 @@ public class OrderController {
                     .status(HttpStatus.CONFLICT)
                     .body("Order cancelled due to self-trade prevention.");
         }
-        Order newSellOrder = new Order(req.userid(),
-                Type.SELL, BigDecimal.valueOf(req.price()), req.quantity());
         // Check if the user contains the required amount of shares
-        if (wallet.tryDeductFromAvailableShares(newSellOrder.getQuantity())) {
+        if (wallet.tryDeductFromAvailableShares(req.quantity())) {
+            newSellOrder = new Order(req.userid(),
+                    Type.SELL, BigDecimal.valueOf(req.price()), req.quantity());
             wallet.addOrderToWallet(newSellOrder);
             OrderMatchResponse matchResult = matchingService.matchSell(newSellOrder);
             return craftResponse(matchResult, newSellOrder);
         } else {
-            newSellOrder.setStatus(Status.CANCELLED);
             return ResponseEntity
                     .status(HttpStatus.UNPROCESSABLE_CONTENT)
                     .body("Insufficient amount of shares!");
@@ -62,6 +62,7 @@ public class OrderController {
     @PostMapping("/buy")
     public ResponseEntity<String> placeBuy(@Valid @RequestBody PlaceOrderRequest req) {
         logger.info("Received BUY order.");
+        Order newBuyOrder;
         UserWallet wallet = userRepository.findUserByID(req.userid())
                 .orElseThrow(() -> new UserNotFoundException("No user with" +
                         " userid:" + req.userid()));
@@ -70,17 +71,16 @@ public class OrderController {
                     .status(HttpStatus.CONFLICT)
                     .body("Order cancelled due to self-trade prevention.");
         }
-        Order newBuyOrder = new Order(req.userid(),
-                Type.BUY, BigDecimal.valueOf(req.price()), req.quantity());
         // Check if the user has the money to buy
-        if (wallet.tryDeductFromAvailableBalance(newBuyOrder.getPrice().multiply(
-                BigDecimal.valueOf(newBuyOrder.getQuantity())
-        ))) {
+        if (wallet.tryDeductFromAvailableBalance(BigDecimal.valueOf(req.price())
+                .multiply(BigDecimal.valueOf(req.quantity())
+                ))) {
+            newBuyOrder = new Order(req.userid(),
+                    Type.BUY, BigDecimal.valueOf(req.price()), req.quantity());
             wallet.addOrderToWallet(newBuyOrder);
             OrderMatchResponse matchResult = matchingService.matchBuy(newBuyOrder);
             return craftResponse(matchResult, newBuyOrder);
         } else {
-            newBuyOrder.setStatus(Status.CANCELLED);
             return ResponseEntity
                     .status(HttpStatus.UNPROCESSABLE_CONTENT)
                     .body("Insufficient funds!");
